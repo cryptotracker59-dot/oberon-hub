@@ -249,8 +249,9 @@ end
 local TweenService = game:GetService("TweenService")
 
 local KEY_URL = "https://work.ink/3cWf/oberon-hub-key"
+local KEY_TEXT = "FREE-OBERON"
 local VALID_KEYS = {
-	["FREE-OBERON"] = true,
+	[KEY_TEXT] = true,
 }
 
 local function trim(s)
@@ -317,11 +318,18 @@ function H.open_url(url)
 			return "opened"
 		end
 	end
-	if typeof(setclipboard) == "function" then
-		pcall(setclipboard, url)
-		return "copied"
-	end
 	return "none"
+end
+
+function H.copy(text)
+	local fn = setclipboard
+		or toclipboard
+		or (syn and syn.setclipboard)
+	if typeof(fn) ~= "function" then
+		return false
+	end
+	local ok = pcall(fn, text)
+	return ok
 end
 
 function H.build_key_gate(on_success)
@@ -479,16 +487,20 @@ function H.build_key_gate(on_success)
 	end
 
 	get.MouseButton1Click:Connect(function()
+		local copied = H.copy(KEY_URL)
 		local state = H.open_url(KEY_URL)
 		hint.TextColor3 = H.c.muted
-		if state == "opened" then
-			hint.Text = "Work.ink opened. Copy the key, then paste it above."
+		if state == "opened" and copied then
+			hint.Text = "Work.ink opened and the link is on your clipboard. Finish it, then paste your key."
 			url_label.Text = ""
-		elseif state == "copied" then
-			hint.Text = "Link copied to clipboard. Open it, copy the key."
+		elseif state == "opened" then
+			hint.Text = "Work.ink opened. Finish it, then paste the key you get above."
+			url_label.Text = ""
+		elseif copied then
+			hint.Text = "Work.ink link copied. Open it in your browser, finish it, then paste your key."
 			url_label.Text = ""
 		else
-			hint.Text = "Open this link to get the key:"
+			hint.Text = "Open this link, finish it, then paste the key above:"
 			url_label.Text = KEY_URL
 		end
 	end)
@@ -963,3 +975,5 @@ if saved and H.key_valid(saved) then
 else
 	H.build_key_gate(H.build_hub)
 end
+
+
