@@ -322,14 +322,28 @@ function H.open_url(url)
 end
 
 function H.copy(text)
-	local fn = setclipboard
-		or toclipboard
-		or (syn and syn.setclipboard)
-	if typeof(fn) ~= "function" then
-		return false
+	local candidates = {
+		setclipboard,
+		toclipboard,
+		writeclipboard,
+		set_clipboard,
+		syn and syn.setclipboard,
+	}
+	local genv = (typeof(getgenv) == "function") and getgenv() or nil
+	if genv then
+		table.insert(candidates, genv.setclipboard)
+		table.insert(candidates, genv.toclipboard)
+		table.insert(candidates, genv.writeclipboard)
 	end
-	local ok = pcall(fn, text)
-	return ok
+	for _, fn in next, candidates do
+		if typeof(fn) == "function" then
+			local ok = pcall(fn, text)
+			if ok then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 function H.build_key_gate(on_success)
@@ -415,13 +429,28 @@ function H.build_key_gate(on_success)
 	hint.Size = UDim2.new(1, -52, 0, 16)
 	hint.TextSize = 12
 
-	local url_label = H.label(card, "", 26, H.c.muted)
-	url_label.Position = UDim2.fromOffset(26, 224)
-	url_label.Size = UDim2.new(1, -52, 0, 26)
-	url_label.TextSize = 10
-	url_label.TextWrapped = true
-	url_label.TextYAlignment = Enum.TextYAlignment.Top
-	url_label.Text = ""
+	local url_frame = make("Frame", {
+		Position = UDim2.fromOffset(26, 222),
+		Size = UDim2.new(1, -52, 0, 30),
+		BackgroundColor3 = H.c.field,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+	}, card)
+	H.round(url_frame, 8)
+	H.outline(url_frame, H.c.stroke, 1, 0.92)
+
+	local url_box = make("TextBox", {
+		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -20, 1, 0),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Code,
+		Text = KEY_URL,
+		TextColor3 = H.c.muted,
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextEditable = false,
+		ClearTextOnFocus = false,
+	}, url_frame)
 
 	local get = H.text_button(card, "Get Key")
 	get.Position = UDim2.fromOffset(26, 174)
@@ -489,20 +518,26 @@ function H.build_key_gate(on_success)
 	get.MouseButton1Click:Connect(function()
 		local copied = H.copy(KEY_URL)
 		local state = H.open_url(KEY_URL)
-		hint.TextColor3 = H.c.muted
-		if state == "opened" and copied then
-			hint.Text = "Work.ink opened and the link is on your clipboard. Finish it, then paste your key."
-			url_label.Text = ""
-		elseif state == "opened" then
-			hint.Text = "Work.ink opened. Finish it, then paste the key you get above."
-			url_label.Text = ""
+		hint.TextColor3 = copied and H.c.green or H.c.muted
+
+		url_box.CursorPosition = #KEY_URL + 1
+		url_box.SelectionStart = 1
+		url_box:CaptureFocus()
+
+		if copied and state == "opened" then
+			hint.Text = "Copied to clipboard. Work.ink opened in your browser."
 		elseif copied then
-			hint.Text = "Work.ink link copied. Open it in your browser, finish it, then paste your key."
-			url_label.Text = ""
+			hint.Text = "Copied to clipboard. Open work.ink in your browser."
+		elseif state == "opened" then
+			hint.Text = "Work.ink opened. Link is selected below â€” Ctrl+C to copy it."
 		else
-			hint.Text = "Open this link, finish it, then paste the key above:"
-			url_label.Text = KEY_URL
+			hint.Text = "Link is selected below â€” press Ctrl+C to copy it."
 		end
+	end)
+
+	url_box.Focused:Connect(function()
+		url_box.CursorPosition = #KEY_URL + 1
+		url_box.SelectionStart = 1
 	end)
 
 	go.MouseButton1Click:Connect(submit)
