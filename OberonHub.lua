@@ -1,4 +1,3 @@
-
 -- Oberon Hub
 -- Built from src/ by build.ps1. Edit src/, not this file.
 
@@ -79,7 +78,7 @@ function H.drag(handle, target)
 		end
 	end)
 
-	UserInputService.InputChanged:Connect(function(input)
+	H.track(UserInputService.InputChanged:Connect(function(input)
 		if not dragging then
 			return
 		end
@@ -94,14 +93,14 @@ function H.drag(handle, target)
 			startPos.Y.Scale,
 			startPos.Y.Offset + delta.Y
 		)
-	end)
+	end))
 
-	UserInputService.InputEnded:Connect(function(input)
+	H.track(UserInputService.InputEnded:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = false
 		end
-	end)
+	end))
 end
 
 function H.text_button(parent, text)
@@ -129,19 +128,49 @@ function H.text_button(parent, text)
 end
 
 function H.parent_gui()
-	local ok, hui = pcall(function()
+	local players = game:GetService("Players")
+	local lp = players.LocalPlayer
+	if lp then
+		local ok, pg = pcall(function()
+			return lp:FindFirstChildOfClass("PlayerGui") or lp:WaitForChild("PlayerGui", 5)
+		end)
+		if ok and pg then
+			return pg
+		end
+	end
+	local ok2, hui = pcall(function()
 		return gethui and gethui() or nil
 	end)
-	if ok and hui then
+	if ok2 and hui then
 		return hui
 	end
-	local ok2, core = pcall(function()
-		return game:GetService("CoreGui")
-	end)
-	if ok2 and core then
-		return core
+	return game:GetService("CoreGui")
+end
+
+-- Every global connection goes through here so a re-execution can't stack handlers.
+H.conns = {}
+
+function H.track(conn)
+	table.insert(H.conns, conn)
+	return conn
+end
+
+function H.cleanup()
+	if H.conns then
+		for _, conn in next, H.conns do
+			pcall(function()
+				conn:Disconnect()
+			end)
+		end
+		H.conns = {}
 	end
-	return game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+	if H.root then
+		pcall(function()
+			H.root:Destroy()
+		end)
+		H.root = nil
+	end
+	H.render_console = nil
 end
 
 -- ===== registry.lua =====
@@ -341,7 +370,7 @@ function H.build_key_gate(on_success)
 		close.TextColor3 = H.c.muted
 	end)
 	close.MouseButton1Click:Connect(function()
-		H.root:Destroy()
+		H.cleanup()
 	end)
 
 	local sub = H.label(card, "Enter your key to open the hub", 16, H.c.muted)
@@ -478,6 +507,7 @@ end
 -- Oberon Hub / window shell, tabs, pages, console
 
 function H.build_root()
+	H.cleanup()
 	local parent = H.parent_gui()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "OberonHub"
@@ -487,6 +517,7 @@ function H.build_root()
 	gui.DisplayOrder = 999
 	gui.Parent = parent
 	H.root = gui
+	_G.OberonHub = H
 end
 
 local function empty_state(parent, title_text, sub_text)
@@ -590,7 +621,7 @@ function H.build_hub()
 		close.TextColor3 = H.c.muted
 	end)
 	close.MouseButton1Click:Connect(function()
-		H.root:Destroy()
+		H.cleanup()
 	end)
 
 	H.drag(header, card)
@@ -880,7 +911,7 @@ function H.build_hub()
 	reset.MouseButton1Click:Connect(function()
 		H.clear_key()
 		H.active_key = nil
-		H.root:Destroy()
+		H.cleanup()
 		H.build_root()
 		H.build_key_gate(H.build_hub)
 	end)
@@ -910,6 +941,11 @@ end
 -- ===== main.lua =====
 -- Oberon Hub / entry point
 -- Boots the GUI, then either opens the hub (saved key) or the key gate.
+
+local previous = _G.OberonHub
+if previous and typeof(previous.cleanup) == "function" then
+	pcall(previous.cleanup)
+end
 
 local parent = H.parent_gui()
 for _, child in next, parent:GetChildren() do
